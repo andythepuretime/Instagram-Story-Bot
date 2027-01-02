@@ -1,0 +1,30 @@
+name: Auto Refresh IG Token
+
+on:
+  schedule:
+    # 每月 1 号 UTC 08:00（美东凌晨 3/4 点）自动续期一次
+    - cron: '0 8 1 * *'
+  workflow_dispatch: # 允许随时手动点按钮测试
+
+jobs:
+  refresh-token:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refresh Instagram Token & Update Secret
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+        run: |
+          RESPONSE=$(curl -s -G "https://graph.instagram.com/refresh_access_token" \
+            --data-urlencode "grant_type=ig_refresh_token" \
+            --data-urlencode "access_token=${IG_ACCESS_TOKEN}")
+
+          NEW_TOKEN=$(echo "$RESPONSE" | jq -r '.access_token // empty')
+
+          if [ -z "$NEW_TOKEN" ]; then
+            echo "刷新失败，Instagram 返回信息: $RESPONSE"
+            exit 1
+          fi
+
+          gh secret set IG_ACCESS_TOKEN --repo "${{ github.repository }}" --body "$NEW_TOKEN"
+          echo "✅ IG_ACCESS_TOKEN 已成功续期（有效期重置为 60 天）"
